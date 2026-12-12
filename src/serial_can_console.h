@@ -186,7 +186,8 @@ static String consoleRun(const serialcli::Words& w, bool& ok) {
       tx = t; rx = r;
     }
     if (!consolePin(tx, true) || !consolePin(rx, false) || tx == rx ||
-        tx == canPwrPin || tx == canEnPin || rx == canPwrPin || rx == canEnPin) return "invalid or conflicting CAN pins";
+        tx == canPwrPin || tx == canEnPin || rx == canPwrPin || rx == canEnPin ||
+        tx == canLedPin || rx == canLedPin) return "invalid or conflicting CAN pins";
     if (!consoleStartBus(a == 125 ? 0 : a == 250 ? 1 : 2, tx, rx)) return "CAN driver init failed";
     ok = true; return "CAN enabled; settings saved";
   }
