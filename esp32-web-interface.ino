@@ -141,6 +141,7 @@ int canTxPin = CAN_TX_PIN;
 // enable; inverted: drive LOW — e.g. an active-low standby pin).
 int canPwrPin = -1;   bool canPwrInv = false;  // 5V boost / transceiver power
 int canEnPin  = -1;   bool canEnInv  = false;  // transceiver standby / silent enable
+int canLedPin = -1;   bool canLedInv = false;  // optional activity LED, pulsed on CAN transmit
 char uartMessBuff[UART_MESSBUF_SIZE];
 
 // Build architecture — the UI only offers board presets whose pin numbers
@@ -161,6 +162,7 @@ static void applyCanEnablePins()
 {
   if (canPwrPin >= 0) { pinMode(canPwrPin, OUTPUT); digitalWrite(canPwrPin, canPwrInv ? LOW : HIGH); }
   if (canEnPin  >= 0) { pinMode(canEnPin,  OUTPUT); digitalWrite(canEnPin,  canEnInv  ? LOW : HIGH); }
+  canDriverSetActivityLed(canLedPin, canLedInv);
 }
 
 // CAN parameter cache (downloaded from device via segmented SDO)
@@ -2389,7 +2391,7 @@ static void saveSettings(const String& canNodesJson)
 {
   File f = SPIFFS.open("/settings.json", "w");
   if (f) {
-    f.printf("{\"dev_name\":\"%s\",\"txrx_swapped\":%s,\"uart_rx_pin\":%d,\"uart_tx_pin\":%d,\"ap_fallback\":%s,\"sd_enabled\":%s,\"can_mode\":%s,\"can_node_id\":%d,\"can_speed\":%d,\"can_rx_pin\":%d,\"can_tx_pin\":%d,\"can_pwr_pin\":%d,\"can_pwr_inv\":%s,\"can_en_pin\":%d,\"can_en_inv\":%s,\"can_nodes\":%s,\"serial_console\":%s%s}",
+    f.printf("{\"dev_name\":\"%s\",\"txrx_swapped\":%s,\"uart_rx_pin\":%d,\"uart_tx_pin\":%d,\"ap_fallback\":%s,\"sd_enabled\":%s,\"can_mode\":%s,\"can_node_id\":%d,\"can_speed\":%d,\"can_rx_pin\":%d,\"can_tx_pin\":%d,\"can_pwr_pin\":%d,\"can_pwr_inv\":%s,\"can_en_pin\":%d,\"can_en_inv\":%s,\"can_led_pin\":%d,\"can_led_inv\":%s,\"can_nodes\":%s,\"serial_console\":%s%s}",
              jsonEscape(deviceName).c_str(),
              txrxSwapped ? "true" : "false",
              uartRxPin, uartTxPin,
@@ -2399,6 +2401,7 @@ static void saveSettings(const String& canNodesJson)
              canNodeId, canSpeed, canRxPin, canTxPin,
              canPwrPin, canPwrInv ? "true" : "false",
              canEnPin, canEnInv ? "true" : "false",
+             canLedPin, canLedInv ? "true" : "false",
              canNodesJson.c_str(), serialConsoleEnabled ? "true" : "false",
              mqttPublisher.settingsFields().c_str());
     f.close();
@@ -2481,6 +2484,9 @@ static void loadSettings()
       int en = json.indexOf("\"can_en_pin\":");
       if (en >= 0) canEnPin = json.substring(en + 13).toInt();
       canEnInv = json.indexOf("\"can_en_inv\":true") >= 0;
+      int ld = json.indexOf("\"can_led_pin\":");
+      if (ld >= 0) canLedPin = json.substring(ld + 14).toInt();
+      canLedInv = json.indexOf("\"can_led_inv\":true") >= 0;
 
       if (canNodeId < CAN_NODE_ID_MIN) canNodeId = CAN_NODE_ID_MIN;
       if (canNodeId > CAN_NODE_ID_MAX) canNodeId = CAN_NODE_ID_MAX;
@@ -2493,6 +2499,7 @@ static void loadSettings()
       canTxPin = weblogic::sanitizePin(canTxPin, CAN_TX_PIN);
       canPwrPin = weblogic::sanitizePin(canPwrPin, -1, true);
       canEnPin  = weblogic::sanitizePin(canEnPin, -1, true);
+      canLedPin = weblogic::sanitizePin(canLedPin, -1, true);
     }
   }
 }
@@ -2569,12 +2576,16 @@ static void handleSettings()
     if (server.hasArg("can_pwr_inv")) canPwrInv = (server.arg("can_pwr_inv") == "1");
     if (server.hasArg("can_en_pin"))  { String v = server.arg("can_en_pin");  canEnPin  = v.length() ? v.toInt() : -1; }
     if (server.hasArg("can_en_inv"))  canEnInv  = (server.arg("can_en_inv") == "1");
+    if (server.hasArg("can_led_pin")) { String v = server.arg("can_led_pin"); canLedPin = v.length() ? v.toInt() : -1; }
+    if (server.hasArg("can_led_inv")) canLedInv = (server.arg("can_led_inv") == "1");
     // Validate GPIO numbers — garbage would persist and silently kill CAN
     // mode at every boot until the settings file is fixed
     canRxPin = weblogic::sanitizePin(canRxPin, CAN_RX_PIN);
     canTxPin = weblogic::sanitizePin(canTxPin, CAN_TX_PIN);
     canPwrPin = weblogic::sanitizePin(canPwrPin, -1, true);
     canEnPin  = weblogic::sanitizePin(canEnPin, -1, true);
+    canLedPin = weblogic::sanitizePin(canLedPin, -1, true);
+    if (canLedPin >= 0 && (canLedPin == canRxPin || canLedPin == canTxPin || canLedPin == canPwrPin || canLedPin == canEnPin)) canLedPin = -1;
     if (canNodeId < CAN_NODE_ID_MIN) canNodeId = CAN_NODE_ID_MIN;
     if (canNodeId > CAN_NODE_ID_MAX) canNodeId = CAN_NODE_ID_MAX;
     if (canSpeed < 0 || canSpeed > 2) canSpeed = 2;
@@ -2595,6 +2606,7 @@ static void handleSettings()
       canParamJson = "";
     } else {
       canDriverStop();
+      canDriverSetActivityLed(-1, false);
       initUART(true); // UART mode: apply any changed RX/TX pins
     }
     server.send(200, "text/json", "{\"result\":\"ok\"}");
@@ -2645,6 +2657,10 @@ static void sendSettingsJson()
     json += canEnPin;
     json += ",\"can_en_inv\":";
     json += canEnInv ? "true" : "false";
+    json += ",\"can_led_pin\":";
+    json += canLedPin;
+    json += ",\"can_led_inv\":";
+    json += canLedInv ? "true" : "false";
     json += ",\"arch\":\"" BOARD_ARCH "\"";
     json += ",\"sse_port\":";
     json += SSE_PORT;
@@ -3097,7 +3113,7 @@ static bool authResetPinUsable()
   // Never read a pin the UART link or the CAN transceiver is wired to
   const int pin = AUTH_RESET_PIN;
   return pin != uartRxPin && pin != uartTxPin && pin != canRxPin && pin != canTxPin &&
-         pin != canPwrPin && pin != canEnPin;
+         pin != canPwrPin && pin != canEnPin && pin != canLedPin;
 #else
   return false;
 #endif

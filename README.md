@@ -216,6 +216,7 @@ board presets fill them in one tap (only the presets for the running chip are of
 | Wemos D1 Mini ESP32 and most ESP32 dev boards | ESP32 · `esp32_*` | UART to the inverter: RX GPIO1, TX GPIO3 by default (the Wemos-on-OpenInverter/ZombieVerter wiring); any pins can be set | *Wemos + OpenInverter (TX3 / RX1)*, *ESP32 default UART0* |
 | Generic ESP32 + CAN transceiver | ESP32 · `esp32_*` | CAN RX GPIO4, TX GPIO5 | *Generic ESP32 (GPIO4/5)* |
 | LilyGO T-CAN485 | ESP32 · `esp32_*` | CAN RX 26, TX 27, with the transceiver power (16) and standby (23, active low) pins driven | *LilyGO T-CAN485* |
+| ESP32 CanLite | ESP32 · `esp32_*` (build env `esp32_canlite`) | CAN RX 26, TX 25, activity LED on GPIO5 (pulses on each CAN transmit) | *ESP32 CanLite* |
 | LilyGO T-2CAN | ESP32-S3 · `esp32s3_*` | Built-in CAN: RX 6, TX 7 | *LilyGO T-2CAN* |
 | Waveshare ESP32-S3-RS485-CAN | ESP32-S3 | Built-in CAN: RX 16, TX 15 | *Waveshare ESP32-S3-RS485-CAN* |
 

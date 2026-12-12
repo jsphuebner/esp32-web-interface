@@ -114,7 +114,7 @@ function freshSettings() {
     sd_available: true, sd_enabled: false, sd_card: false,
     serial_console_available: false, serial_console: false,
     can_mode: false, can_node_id: 1, can_speed: 2, can_rx_pin: 4, can_tx_pin: 5,
-    can_pwr_pin: -1, can_pwr_inv: false, can_en_pin: -1, can_en_inv: false, arch: 'esp32',
+    can_pwr_pin: -1, can_pwr_inv: false, can_en_pin: -1, can_en_inv: false, can_led_pin: -1, can_led_inv: false, arch: 'esp32',
   };
 }
 
@@ -772,9 +772,9 @@ export function createMockEsp({ port = 0, ssePort = 0 } = {}) {
           for (const k of ['can_node_id', 'can_speed', 'can_rx_pin', 'can_tx_pin', 'uart_rx_pin', 'uart_tx_pin'])
             if (q.has(k)) s[k] = toInt(q.get(k));
           // Optional transceiver enable pins: blank string → -1 (unused)
-          for (const k of ['can_pwr_pin', 'can_en_pin'])
+          for (const k of ['can_pwr_pin', 'can_en_pin', 'can_led_pin'])
             if (q.has(k)) { const v = q.get(k); s[k] = v === '' ? -1 : toInt(v); }
-          for (const k of ['can_pwr_inv', 'can_en_inv'])
+          for (const k of ['can_pwr_inv', 'can_en_inv', 'can_led_inv'])
             if (q.has(k)) s[k] = q.get(k) === '1';
           // Firmware validation/clamping
           if (s.uart_rx_pin < 0 || s.uart_rx_pin > 48) s.uart_rx_pin = 3;
@@ -783,6 +783,7 @@ export function createMockEsp({ port = 0, ssePort = 0 } = {}) {
           if (s.can_tx_pin < 0 || s.can_tx_pin > 48) s.can_tx_pin = 5;
           if (s.can_pwr_pin < -1 || s.can_pwr_pin > 48) s.can_pwr_pin = -1;
           if (s.can_en_pin < -1 || s.can_en_pin > 48) s.can_en_pin = -1;
+          if (s.can_led_pin < -1 || s.can_led_pin > 48) s.can_led_pin = -1;
           s.can_node_id = Math.max(CAN_NODE_ID_MIN, Math.min(CAN_NODE_ID_MAX, s.can_node_id));
           if (s.can_speed < 0 || s.can_speed > 2) s.can_speed = 2;
           if (q.has('can_nodes')) canNodes = q.get('can_nodes');

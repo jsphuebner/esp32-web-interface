@@ -1,7 +1,47 @@
 #include "can_driver.h"
 #include <cstring>
+#include <driver/gpio.h>
+#include <esp_timer.h>
 
 static bool driverInstalled = false;
+
+// Optional activity LED: lit for a short pulse after each transmitted frame
+static int ledPin = -1;
+static bool ledInv = false;
+static esp_timer_handle_t ledTimer = nullptr;
+static const uint64_t LED_PULSE_US = 30000;
+
+static void ledWrite(bool on) {
+  if (ledPin >= 0) gpio_set_level(static_cast<gpio_num_t>(ledPin), (on != ledInv) ? 1 : 0);
+}
+
+static void ledOff(void*) { ledWrite(false); }
+
+void canDriverSetActivityLed(int pin, bool inverted) {
+  if (ledPin >= 0) {
+    if (ledTimer) esp_timer_stop(ledTimer);
+    ledWrite(false);
+    gpio_reset_pin(static_cast<gpio_num_t>(ledPin));
+  }
+  ledPin = pin; ledInv = inverted;
+  if (pin < 0) return;
+  gpio_reset_pin(static_cast<gpio_num_t>(pin));
+  gpio_set_direction(static_cast<gpio_num_t>(pin), GPIO_MODE_OUTPUT);
+  ledWrite(false);
+  if (!ledTimer) {
+    esp_timer_create_args_t args = {};
+    args.callback = ledOff;
+    args.name = "can_led";
+    esp_timer_create(&args, &ledTimer);
+  }
+}
+
+static void ledPulse() {
+  if (ledPin < 0 || !ledTimer) return;
+  ledWrite(true);
+  esp_timer_stop(ledTimer);
+  esp_timer_start_once(ledTimer, LED_PULSE_US);
+}
 
 // Common SDO response IDs for scanning: 0x580-0x5FF (node IDs 0-127)
 #define SDO_RESPONSE_BASE_ID 0x580
@@ -95,7 +135,9 @@ bool canDriverSend(uint32_t canId, const uint8_t* data, uint8_t len) {
   msg.rtr = 0;
   memcpy(msg.data, data, len);
 
-  return twai_transmit(&msg, pdMS_TO_TICKS(10)) == ESP_OK;
+  if (twai_transmit(&msg, pdMS_TO_TICKS(10)) != ESP_OK) return false;
+  ledPulse();
+  return true;
 }
 
 static void (*rxHook)(const twai_message_t*) = nullptr;

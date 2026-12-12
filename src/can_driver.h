@@ -40,6 +40,9 @@ void canDriverStop();
 // Send a raw CAN message (returns true if queued successfully)
 bool canDriverSend(uint32_t canId, const uint8_t* data, uint8_t len);
 
+// Optional activity LED pulsed on every transmitted frame (pin -1 = none)
+void canDriverSetActivityLed(int pin, bool inverted);
+
 // Receive a CAN message (non-blocking, returns false if no message)
 bool canDriverReceive(twai_message_t* outFrame);
 
